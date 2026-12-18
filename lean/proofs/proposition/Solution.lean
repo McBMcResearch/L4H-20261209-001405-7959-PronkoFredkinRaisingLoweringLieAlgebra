@@ -3,7 +3,6 @@ import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Matrix.ToLin
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 
-open scoped BigOperators Matrix
 
 
 /-! ## Part 1: Upper bound on `finrank (range (ad X))` in `PronkoFredkin.generated 5` -/
@@ -11,8 +10,6 @@ open scoped BigOperators Matrix
 private abbrev W5 := PronkoFredkin.SpinWord 5
 private abbrev M5 := Matrix W5 W5 ℂ
 
-local instance : LieRing M5 := LieRing.ofAssociativeRing
-local instance : LieAlgebra ℂ M5 := LieAlgebra.ofAssociativeAlgebra
 
 private lemma finrank_map_inj {E F : Type*} [AddCommGroup E] [Module ℂ E]
     [AddCommGroup F] [Module ℂ F] (f : E →ₗ[ℂ] F) (hf : Function.Injective f)
@@ -107,9 +104,9 @@ private lemma mul_J5 (A : M5) (u v : W5) :
   simp
 
 private lemma J5_mul_transpose (A : M5) (u v : W5) :
-    (J5 * Aᵀ) u v = (-1 : ℂ) ^ (PronkoFredkin.upSpins u) * A v (flipWord u) := by
+    (J5 * A.transpose) u v = (-1 : ℂ) ^ (PronkoFredkin.upSpins u) * A v (flipWord u) := by
   rw [Matrix.mul_apply]
-  have h : ∀ w : W5, J5 u w * Aᵀ w v =
+  have h : ∀ w : W5, J5 u w * A.transpose w v =
       if w = flipWord u then (-1 : ℂ) ^ (PronkoFredkin.upSpins u) * A v w else 0 := by
     intro w
     simp only [J5, Matrix.transpose_apply]
@@ -124,9 +121,12 @@ private def IsBlockConst (A : M5) : Prop :=
     A u₁ v₁ = A u₂ v₂
 
 private def IsSymp5 (A : M5) : Prop :=
-  J5 * Aᵀ + A * J5 = 0
+  J5 * A.transpose + A * J5 = 0
 
-private def sympBlockSubalgebra : LieSubalgebra ℂ M5 where
+private def sympBlockSubalgebra : @LieSubalgebra ℂ M5 _ LieRing.ofAssociativeRing LieAlgebra.ofAssociativeAlgebra :=
+  letI : LieRing M5 := LieRing.ofAssociativeRing
+  letI : LieAlgebra ℂ M5 := LieAlgebra.ofAssociativeAlgebra
+  {
   carrier := {A : M5 | IsBlockConst A ∧ IsSymp5 A}
   add_mem' := by
     rintro A B ⟨hAb, hAs⟩ ⟨hBb, hBs⟩
@@ -135,8 +135,8 @@ private def sympBlockSubalgebra : LieSubalgebra ℂ M5 where
       simp [hAb u₁ u₂ v₁ v₂ hu hv, hBb u₁ u₂ v₁ v₂ hu hv]
     · unfold IsSymp5 at hAs hBs ⊢
       rw [Matrix.transpose_add, Matrix.mul_add, Matrix.add_mul]
-      calc J5 * Aᵀ + J5 * Bᵀ + (A * J5 + B * J5)
-          = (J5 * Aᵀ + A * J5) + (J5 * Bᵀ + B * J5) := by abel
+      calc J5 * A.transpose + J5 * B.transpose + (A * J5 + B * J5)
+          = (J5 * A.transpose + A * J5) + (J5 * B.transpose + B * J5) := by abel
         _ = 0 := by rw [hAs, hBs, add_zero]
   zero_mem' := by
     refine ⟨fun _ _ _ _ _ _ => rfl, ?_⟩
@@ -160,15 +160,15 @@ private def sympBlockSubalgebra : LieSubalgebra ℂ M5 where
       · apply Finset.sum_congr rfl; intro w _
         rw [hBb u₁ u₂ w w hu rfl, hAb w w v₁ v₂ rfl hv]
     · unfold IsSymp5 at hAs hBs ⊢
-      have hA : J5 * Aᵀ = -(A * J5) := eq_neg_of_add_eq_zero_left hAs
-      have hB : J5 * Bᵀ = -(B * J5) := eq_neg_of_add_eq_zero_left hBs
-      change J5 * (A * B - B * A)ᵀ + (A * B - B * A) * J5 = 0
+      have hA : J5 * A.transpose = -(A * J5) := eq_neg_of_add_eq_zero_left hAs
+      have hB : J5 * B.transpose = -(B * J5) := eq_neg_of_add_eq_zero_left hBs
+      change J5 * (A * B - B * A).transpose + (A * B - B * A) * J5 = 0
       rw [Matrix.transpose_sub, Matrix.transpose_mul, Matrix.transpose_mul,
         Matrix.mul_sub, Matrix.sub_mul, ← Matrix.mul_assoc, ← Matrix.mul_assoc,
         hB, hA, Matrix.neg_mul, Matrix.neg_mul, Matrix.mul_assoc, Matrix.mul_assoc,
         hA, hB, Matrix.mul_neg, Matrix.mul_neg, neg_neg, neg_neg,
         ← Matrix.mul_assoc, ← Matrix.mul_assoc]
-      abel
+      abel }
 
 private lemma neg_one_pow_flip (w : W5) :
     (-1 : ℂ) ^ (PronkoFredkin.upSpins (flipWord w)) =
@@ -224,8 +224,9 @@ private lemma lowering_mem_sympBlock : PronkoFredkin.lowering 5 ∈ sympBlockSub
     simp [PronkoFredkin.lowering, PronkoFredkin.raising, hu, hv]
   · ext u v
     simp only [Matrix.add_apply, Matrix.zero_apply, J5_mul_transpose, mul_J5, neg_one_pow_flip]
-    unfold PronkoFredkin.lowering PronkoFredkin.raising
+    unfold PronkoFredkin.lowering
     simp only [Matrix.transpose_apply]
+    unfold PronkoFredkin.raising
     have hu := upSpins_flip u
     have hv := upSpins_flip v
     have hiff : PronkoFredkin.upSpins (flipWord u) = PronkoFredkin.upSpins v + 1 ↔
@@ -249,7 +250,11 @@ private lemma lowering_mem_sympBlock : PronkoFredkin.lowering 5 ∈ sympBlockSub
       rw [if_neg h, if_neg h']; ring
 
 private lemma generated5_le_sympBlock :
+    letI : LieRing M5 := LieRing.ofAssociativeRing
+    letI : LieAlgebra ℂ M5 := LieAlgebra.ofAssociativeAlgebra
     PronkoFredkin.generated 5 ≤ sympBlockSubalgebra := by
+  letI : LieRing M5 := LieRing.ofAssociativeRing
+  letI : LieAlgebra ℂ M5 := LieAlgebra.ofAssociativeAlgebra
   unfold PronkoFredkin.generated
   rw [LieSubalgebra.lieSpan_le]
   intro A hA
@@ -300,14 +305,13 @@ private lemma blockMat_mul (A B : Matrix (Fin 6) (Fin 6) ℤ) :
       intro w hw
       rw [(Finset.mem_filter.mp hw).2]
     rw [Finset.sum_congr rfl hconst, Finset.sum_const, card_upSpins k, nsmul_eq_mul]
-    simp
+    push_cast; rfl
   simp_rw [hinner]
-  have hD : ∀ k : Fin 6, (A * D6) (upFin u) k = A (upFin u) k * (Nat.choose 5 k.val : ℤ) :=
-    fun k => mul_D6_apply A (upFin u) k
-  simp_rw [hD]
-  push_cast
+  rw [Int.cast_sum]
   apply Finset.sum_congr rfl
-  intro k _; ring
+  intro k _
+  rw [Int.cast_mul, ← Matrix.mul_apply, mul_D6_apply A (upFin u) k]
+  push_cast; ring
 
 private lemma blockMat_sub (A B : Matrix (Fin 6) (Fin 6) ℤ) :
     blockMat A - blockMat B = blockMat (A - B) := by
@@ -333,8 +337,10 @@ private lemma raising_eq_blockMat : PronkoFredkin.raising 5 = blockMat R6 := by
 
 private lemma lowering_eq_blockMat : PronkoFredkin.lowering 5 = blockMat L6 := by
   ext u v
-  unfold PronkoFredkin.lowering PronkoFredkin.raising blockMat L6 R6 upFin
+  unfold PronkoFredkin.lowering
   simp only [Matrix.transpose_apply]
+  unfold PronkoFredkin.raising blockMat L6 R6 upFin
+  dsimp only
   split_ifs <;> simp
 
 private def X6 : Matrix (Fin 6) (Fin 6) ℤ :=
@@ -345,10 +351,61 @@ private def X6 : Matrix (Fin 6) (Fin 6) ℤ :=
   let A4 := comm6 R6 A3
   comm6 R6 A4
 
+private def H6v : Matrix (Fin 6) (Fin 6) ℤ :=
+  Matrix.of fun i j => if i = j then ![(-5 : ℤ), -9, -5, 5, 9, 5] i else 0
+
+private def A1v : Matrix (Fin 6) (Fin 6) ℤ :=
+  Matrix.of fun i j => if i.val = j.val + 1 then ![(-40 : ℤ), -5, 100, -5, -40, 0] j else 0
+
+private def A2v : Matrix (Fin 6) (Fin 6) ℤ :=
+  Matrix.of fun i j => if i.val = j.val + 2 then ![(-175 : ℤ), -1050, 1050, 175, 0, 0] j else 0
+
+private def A3v : Matrix (Fin 6) (Fin 6) ℤ :=
+  Matrix.of fun i j => if i.val = j.val + 3 then ![(3500 : ℤ), -21000, 3500, 0, 0, 0] j else 0
+
+private def A4v : Matrix (Fin 6) (Fin 6) ℤ :=
+  Matrix.of fun i j => if i.val = j.val + 4 then ![(140000 : ℤ), -140000, 0, 0, 0, 0] j else 0
+
+private lemma comm6_apply (A B : Matrix (Fin 6) (Fin 6) ℤ) (i j : Fin 6) :
+    comm6 A B i j =
+      (∑ k : Fin 6, A i k * (Nat.choose 5 k.val : ℤ) * B k j) -
+      (∑ k : Fin 6, B i k * (Nat.choose 5 k.val : ℤ) * A k j) := by
+  rw [comm6, Matrix.sub_apply, Matrix.mul_apply, Matrix.mul_apply]
+  simp only [mul_D6_apply]
+
+private lemma choose5_2 : Nat.choose 5 2 = 10 := rfl
+private lemma choose5_3 : Nat.choose 5 3 = 10 := rfl
+
+private lemma H6_eq : comm6 R6 L6 = H6v := by
+  ext i j; rw [comm6_apply, Fin.sum_univ_six, Fin.sum_univ_six]
+  fin_cases i <;> fin_cases j <;> simp [R6, L6, H6v, choose5_2, choose5_3]
+
+private lemma A1_eq : comm6 H6v R6 = A1v := by
+  ext i j; rw [comm6_apply, Fin.sum_univ_six, Fin.sum_univ_six]
+  fin_cases i <;> fin_cases j <;> simp [R6, H6v, A1v, choose5_2, choose5_3]
+
+private lemma A2_eq : comm6 R6 A1v = A2v := by
+  ext i j; rw [comm6_apply, Fin.sum_univ_six, Fin.sum_univ_six]
+  fin_cases i <;> fin_cases j <;> simp [R6, A1v, A2v, choose5_2, choose5_3]
+
+private lemma A3_eq : comm6 R6 A2v = A3v := by
+  ext i j; rw [comm6_apply, Fin.sum_univ_six, Fin.sum_univ_six]
+  fin_cases i <;> fin_cases j <;> simp [R6, A2v, A3v, choose5_2, choose5_3]
+
+private lemma A4_eq : comm6 R6 A3v = A4v := by
+  ext i j; rw [comm6_apply, Fin.sum_univ_six, Fin.sum_univ_six]
+  fin_cases i <;> fin_cases j <;> simp [R6, A3v, A4v, choose5_2, choose5_3]
+
 private lemma X6_eq : ∀ i j : Fin 6, X6 i j = if i = 5 ∧ j = 0 then 1400000 else 0 := by
-  decide
+  have hX : X6 = comm6 R6 A4v := by
+    simp only [X6, H6_eq, A1_eq, A2_eq, A3_eq, A4_eq]
+  intro i j
+  rw [hX, comm6_apply, Fin.sum_univ_six, Fin.sum_univ_six]
+  fin_cases i <;> fin_cases j <;> simp [R6, A4v, choose5_2, choose5_3]
 
 private lemma blockMat_X6_mem : blockMat X6 ∈ PronkoFredkin.generated 5 := by
+  letI : LieRing M5 := LieRing.ofAssociativeRing
+  letI : LieAlgebra ℂ M5 := LieAlgebra.ofAssociativeAlgebra
   have hR : blockMat R6 ∈ PronkoFredkin.generated 5 := by
     rw [← raising_eq_blockMat]
     exact LieSubalgebra.subset_lieSpan (by simp)
@@ -377,20 +434,17 @@ private lemma blockMat_X6_apply (u v : W5) :
     rw [if_neg h, if_neg h']; norm_num
 
 private def adImageMap : (Fin 6 → ℂ) →ₗ[ℂ] M5 where
-  toFun f := fun u v =>
+  toFun f := Matrix.of fun u v =>
     (if u = allTrue then (1400000 : ℂ) * f (upFin v) else 0) -
     (if v = allFalse then (1400000 : ℂ) * (-1 : ℂ) ^ (PronkoFredkin.upSpins u) *
       f (upFin (flipWord u)) else 0)
   map_add' f g := by
     ext u v
-    show _ = ((if u = allTrue then _ else 0) - (if v = allFalse then _ else 0)) +
-      ((if u = allTrue then _ else 0) - (if v = allFalse then _ else 0))
-    simp only [Pi.add_apply]
+    simp only [Matrix.add_apply, Matrix.of_apply, Pi.add_apply]
     split_ifs <;> ring
   map_smul' c f := by
     ext u v
-    show _ = c * ((if u = allTrue then _ else 0) - (if v = allFalse then _ else 0))
-    simp only [Pi.smul_apply, smul_eq_mul]
+    simp only [Matrix.smul_apply, Matrix.of_apply, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
     split_ifs <;> ring
 
 private lemma lie_X_eq_adImageMap (M : M5) (hM : M ∈ sympBlockSubalgebra) :
@@ -404,7 +458,7 @@ private lemma lie_X_eq_adImageMap (M : M5) (hM : M ∈ sympBlockSubalgebra) :
     by_cases hu : u = allTrue
     · simp only [hu, true_and, ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
       congr 1
-      exact hBlock allFalse allFalse v (repWord (upFin v)) rfl (by simp [upFin, upSpins_repWord])
+      exact hBlock allFalse allFalse v (repWord (upFin v)) rfl (by rw [upSpins_repWord]; rfl)
     · simp [hu]
   have h2 : ∑ w : W5, M u w * (if w = allTrue ∧ v = allFalse then (1400000 : ℂ) else 0) =
       if v = allFalse then (1400000 : ℂ) * (-1 : ℂ) ^ (PronkoFredkin.upSpins u) *
@@ -427,11 +481,15 @@ private lemma lie_X_eq_adImageMap (M : M5) (hM : M ∈ sympBlockSubalgebra) :
           (by simp [upFin, upSpins_repWord])
       rw [hb]; ring
     · simp [hv]
-  rw [h1, h2]
+  rw [h1, h2]; rfl
 
 private lemma generated5_exists_ad_finrank_le_six :
+    letI : LieRing M5 := LieRing.ofAssociativeRing
+    letI : LieAlgebra ℂ M5 := LieAlgebra.ofAssociativeAlgebra
     ∃ x : PronkoFredkin.generated 5, x ≠ 0 ∧
       Module.finrank ℂ (LinearMap.range (LieAlgebra.ad ℂ (PronkoFredkin.generated 5) x)) ≤ 6 := by
+  letI : LieRing M5 := LieRing.ofAssociativeRing
+  letI : LieAlgebra ℂ M5 := LieAlgebra.ofAssociativeAlgebra
   refine ⟨⟨blockMat X6, blockMat_X6_mem⟩, ?_, ?_⟩
   · intro h
     have hval : blockMat X6 = 0 := congr_arg Subtype.val h
@@ -461,19 +519,17 @@ private lemma generated5_exists_ad_finrank_le_six :
 private abbrev V7 := Fin 7 → ℂ
 private abbrev M7 := Matrix (Fin 7) (Fin 7) ℂ
 
-local instance : LieRing M7 := LieRing.ofAssociativeRing
-local instance : LieAlgebra ℂ M7 := LieAlgebra.ofAssociativeAlgebra
 
 private def wedge (u v : V7) : M7 := fun i j => u i * v j - v i * u j
 
-private lemma wedge_transpose (u v : V7) : (wedge u v)ᵀ = -wedge u v := by
-  ext i j; simp [wedge]; ring
+private lemma wedge_transpose (u v : V7) : (wedge u v).transpose = -wedge u v := by
+  ext i j; simp only [Matrix.transpose_apply, Matrix.neg_apply, wedge]; ring
 
 private lemma wedge_mem_so7 (u v : V7) : wedge u v ∈ LieAlgebra.Orthogonal.so (Fin 7) ℂ := by
   rw [LieAlgebra.Orthogonal.mem_so]; exact wedge_transpose u v
 
 private lemma wedge_symm (u v : V7) : wedge v u = -wedge u v := by
-  ext i j; simp [wedge]; ring
+  ext i j; simp only [Matrix.neg_apply, wedge]; ring
 
 private lemma wedge_add_left (u₁ u₂ v : V7) : wedge (u₁ + u₂) v = wedge u₁ v + wedge u₂ v := by
   ext i j; simp [wedge]; ring
@@ -503,8 +559,8 @@ private lemma wedge_sum_right {ι : Type*} (s : Finset ι) (u : V7) (f : ι → 
   | insert a s ha ih =>
     rw [Finset.sum_insert ha, wedge_add_right, ih, Finset.sum_insert ha]
 
-private lemma lie_wedge (A : M7) (hA : Aᵀ = -A) (u v : V7) :
-    A * wedge u v - wedge u v * A = wedge (A *ᵥ u) v + wedge u (A *ᵥ v) := by
+private lemma lie_wedge (A : M7) (hA : A.transpose = -A) (u v : V7) :
+    A * wedge u v - wedge u v * A = wedge (Matrix.mulVec A u) v + wedge u (Matrix.mulVec A v) := by
   ext i j
   have hA' : ∀ k l, A k l = -A l k := by
     intro k l
@@ -561,7 +617,6 @@ private lemma wedge_basis_linearIndependent (b : Module.Basis (Fin 7) ℂ V7) :
       ∑ p : {p : Fin 7 × Fin 7 // p.1 < p.2},
         c p * (f (b p.1.1) * g (b p.1.2) - f (b p.1.2) * g (b p.1.1)) := by
     simp_rw [Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul, Finset.mul_sum, Finset.sum_mul]
-    rw [Finset.sum_comm]
     conv_lhs =>
       arg 2; ext a
       rw [Finset.sum_comm]
@@ -605,50 +660,51 @@ private lemma wedge_basis_linearIndependent (b : Module.Basis (Fin 7) ℂ V7) :
 
 /-! ### Evenness of the rank of a skew-symmetric matrix over `ℂ` -/
 
-private lemma even_finrank_of_nondeg_alt (A : M7) (hA : Aᵀ = -A)
+private lemma even_finrank_of_nondeg_alt (A : M7) (hA : A.transpose = -A)
     (U : Submodule ℂ V7)
-    (hnd : ∀ u ∈ U, (∀ v ∈ U, u ⬝ᵥ (A *ᵥ v) = 0) → u = 0) :
+    (hnd : ∀ u ∈ U, (∀ v ∈ U, dotProduct u (Matrix.mulVec A v) = 0) → u = 0) :
     Even (Module.finrank ℂ U) := by
-  have hskew : ∀ u v : V7, u ⬝ᵥ (A *ᵥ v) = -(v ⬝ᵥ (A *ᵥ u)) := by
+  have hskew : ∀ u v : V7, dotProduct u (Matrix.mulVec A v) = -(dotProduct v (Matrix.mulVec A u)) := by
     intro u v
-    have h1 : u ⬝ᵥ (A *ᵥ v) = (Aᵀ *ᵥ u) ⬝ᵥ v := by
+    have h1 : dotProduct u (Matrix.mulVec A v) = dotProduct (Matrix.mulVec A.transpose u) v := by
       rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose]
     rw [h1, hA, Matrix.neg_mulVec, neg_dotProduct, dotProduct_comm]
-  have halt : ∀ u : V7, u ⬝ᵥ (A *ᵥ u) = 0 := by
+  have halt : ∀ u : V7, dotProduct u (Matrix.mulVec A u) = 0 := by
     intro u
     have h := hskew u u
-    have h2 : (2 : ℂ) * (u ⬝ᵥ (A *ᵥ u)) = 0 := by
-      have : u ⬝ᵥ (A *ᵥ u) + u ⬝ᵥ (A *ᵥ u) = 0 := by rw [← sub_eq_zero]; rw [h]; ring
+    have h2 : (2 : ℂ) * (dotProduct u (Matrix.mulVec A u)) = 0 := by
+      have : dotProduct u (Matrix.mulVec A u) + dotProduct u (Matrix.mulVec A u) = 0 := by calc dotProduct u (Matrix.mulVec A u) + dotProduct u (Matrix.mulVec A u) = -(dotProduct u (Matrix.mulVec A u)) + dotProduct u (Matrix.mulVec A u) := congrArg (· + _) h
+        _ = 0 := neg_add_cancel _
       rw [two_mul]; exact this
     exact (mul_eq_zero.mp h2).resolve_left (by norm_num)
   suffices ∀ n : ℕ, ∀ U : Submodule ℂ V7, Module.finrank ℂ U = n →
-      (∀ u ∈ U, (∀ v ∈ U, u ⬝ᵥ (A *ᵥ v) = 0) → u = 0) → Even n from
+      (∀ u ∈ U, (∀ v ∈ U, dotProduct u (Matrix.mulVec A v) = 0) → u = 0) → Even n from
     this (Module.finrank ℂ U) U rfl hnd
   intro n
   induction n using Nat.strong_induction_on with
   | h n ih =>
     intro U hdim hndU
     by_cases hn0 : n = 0
-    · rw [hn0]; exact even_zero
+    · rw [hn0]; exact Even.zero
     · have hU_ne : U ≠ ⊥ := by
         intro hbot
         rw [hbot, finrank_bot] at hdim
         exact hn0 hdim.symm
       obtain ⟨u, huU, hu0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hU_ne
-      have hexv : ∃ v ∈ U, u ⬝ᵥ (A *ᵥ v) ≠ 0 := by
+      have hexv : ∃ v ∈ U, dotProduct u (Matrix.mulVec A v) ≠ 0 := by
         by_contra h
         push_neg at h
         exact hu0 (hndU u huU h)
       obtain ⟨v₀, hv₀U, hB0⟩ := hexv
-      let v : V7 := (u ⬝ᵥ (A *ᵥ v₀))⁻¹ • v₀
+      let v : V7 := (dotProduct u (Matrix.mulVec A v₀))⁻¹ • v₀
       have hvU : v ∈ U := U.smul_mem _ hv₀U
-      have hBuv : u ⬝ᵥ (A *ᵥ v) = 1 := by
+      have hBuv : dotProduct u (Matrix.mulVec A v) = 1 := by
         simp only [v, Matrix.mulVec_smul, dotProduct_smul, smul_eq_mul]
-        exact mul_inv_cancel₀ hB0
-      have hBvu : v ⬝ᵥ (A *ᵥ u) = -1 := by rw [hskew, hBuv]
+        exact inv_mul_cancel₀ hB0
+      have hBvu : dotProduct v (Matrix.mulVec A u) = -1 := by rw [hskew, hBuv]
       let P : Submodule ℂ V7 := Submodule.span ℂ ({u, v} : Set V7)
       let U' : Submodule ℂ V7 :=
-        { carrier := {w ∈ U | u ⬝ᵥ (A *ᵥ w) = 0 ∧ v ⬝ᵥ (A *ᵥ w) = 0}
+        { carrier := {w ∈ U | dotProduct u (Matrix.mulVec A w) = 0 ∧ dotProduct v (Matrix.mulVec A w) = 0}
           add_mem' := by
             rintro x y ⟨hxU, hxu, hxv⟩ ⟨hyU, hyu, hyv⟩
             refine ⟨U.add_mem hxU hyU, ?_, ?_⟩
@@ -678,8 +734,8 @@ private lemma even_finrank_of_nondeg_alt (A : M7) (hA : Aᵀ = -A)
       have hsup : P ⊔ U' = U := by
         apply le_antisymm (sup_le hP_le hU'_le)
         intro w hwU
-        let a : ℂ := -(v ⬝ᵥ (A *ᵥ w))
-        let b : ℂ := u ⬝ᵥ (A *ᵥ w)
+        let a : ℂ := -(dotProduct v (Matrix.mulVec A w))
+        let b : ℂ := dotProduct u (Matrix.mulVec A w)
         let w' : V7 := w - (a • u + b • v)
         have hp : a • u + b • v ∈ P := by
           rw [Submodule.mem_span_pair]; exact ⟨a, b, rfl⟩
@@ -698,10 +754,10 @@ private lemma even_finrank_of_nondeg_alt (A : M7) (hA : Aᵀ = -A)
         have hli : LinearIndependent ℂ ![u, v] := by
           rw [Fintype.linearIndependent_iff]
           intro c hc
-          have h1 : u ⬝ᵥ (A *ᵥ (c 0 • u + c 1 • v)) = 0 := by
+          have h1 : dotProduct u (Matrix.mulVec A (c 0 • u + c 1 • v)) = 0 := by
             have hc' : c 0 • u + c 1 • v = 0 := by simpa [Fin.sum_univ_two] using hc
             rw [hc', Matrix.mulVec_zero, dotProduct_zero]
-          have h2 : v ⬝ᵥ (A *ᵥ (c 0 • u + c 1 • v)) = 0 := by
+          have h2 : dotProduct v (Matrix.mulVec A (c 0 • u + c 1 • v)) = 0 := by
             have hc' : c 0 • u + c 1 • v = 0 := by simpa [Fin.sum_univ_two] using hc
             rw [hc', Matrix.mulVec_zero, dotProduct_zero]
           rw [Matrix.mulVec_add, Matrix.mulVec_smul, Matrix.mulVec_smul,
@@ -711,11 +767,13 @@ private lemma even_finrank_of_nondeg_alt (A : M7) (hA : Aᵀ = -A)
           simp only [smul_eq_mul, mul_zero, zero_add, mul_one, mul_neg, add_zero, neg_eq_zero] at h1 h2
           intro k; fin_cases k <;> assumption
         have hrange : Submodule.span ℂ (Set.range ![u, v]) = P := by
-          simp [P, Set.range_pair]
+          dsimp only [P]; congr 1; ext x
+          simp only [Set.mem_range, Fin.exists_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one,
+            Matrix.cons_val_fin_one, Set.mem_insert_iff, Set.mem_singleton_iff, eq_comm]
         rw [← hrange, finrank_span_eq_card hli]; simp
       have hadd := Submodule.finrank_sup_add_finrank_inf_eq P U'
       rw [hsup, hdim, hdimP, hdisj.eq_bot, finrank_bot, add_zero] at hadd
-      have hndU' : ∀ x ∈ U', (∀ y ∈ U', x ⬝ᵥ (A *ᵥ y) = 0) → x = 0 := by
+      have hndU' : ∀ x ∈ U', (∀ y ∈ U', dotProduct x (Matrix.mulVec A y) = 0) → x = 0 := by
         intro x hxU' hx0
         apply hndU x hxU'.1
         intro w hwU
@@ -734,7 +792,7 @@ private lemma even_finrank_of_nondeg_alt (A : M7) (hA : Aᵀ = -A)
       rw [hn_eq]
       exact heven'.add (by decide)
 
-private lemma even_rank_skewSymmetric (A : M7) (hA : Aᵀ = -A) :
+private lemma even_rank_skewSymmetric (A : M7) (hA : A.transpose = -A) :
     Even (Module.finrank ℂ (LinearMap.range (Matrix.toLin' A))) := by
   let T : V7 →ₗ[ℂ] V7 := Matrix.toLin' A
   obtain ⟨U, hU⟩ := Submodule.exists_isCompl (LinearMap.ker T)
@@ -746,18 +804,18 @@ private lemma even_rank_skewSymmetric (A : M7) (hA : Aᵀ = -A) :
   rw [← hdim]
   apply even_finrank_of_nondeg_alt A hA U
   intro u huU hu0
-  have hAu : A *ᵥ u = 0 := by
-    have hall : ∀ v : V7, u ⬝ᵥ (A *ᵥ v) = 0 := by
+  have hAu : Matrix.mulVec A u = 0 := by
+    have hall : ∀ v : V7, dotProduct u (Matrix.mulVec A v) = 0 := by
       intro v
       have hv : v ∈ LinearMap.ker T ⊔ U := by rw [hU.sup_eq_top]; trivial
       rw [Submodule.mem_sup] at hv
       rcases hv with ⟨k, hk, w, hw, rfl⟩
       rw [Matrix.mulVec_add, dotProduct_add, hu0 w hw, add_zero]
-      have hk0 : A *ᵥ k = 0 := hk
+      have hk0 : Matrix.mulVec A k = 0 := hk
       rw [hk0, dotProduct_zero]
     ext i
     have hi := hall (Pi.single i 1)
-    have h1 : u ⬝ᵥ (A *ᵥ Pi.single i 1) = (Aᵀ *ᵥ u) ⬝ᵥ Pi.single i 1 := by
+    have h1 : dotProduct u (Matrix.mulVec A (Pi.single i 1)) = dotProduct (Matrix.mulVec A.transpose u) (Pi.single i 1) := by
       rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose]
     rw [h1, hA, Matrix.neg_mulVec, neg_dotProduct, dotProduct_single, mul_one, neg_eq_zero] at hi
     exact hi
@@ -766,7 +824,7 @@ private lemma even_rank_skewSymmetric (A : M7) (hA : Aᵀ = -A) :
   rw [hU.inf_eq_bot] at huBot
   exact huBot
 
-private lemma rank_ge_two_of_ne_zero (A : M7) (hA : Aᵀ = -A) (hne : A ≠ 0) :
+private lemma rank_ge_two_of_ne_zero (A : M7) (hA : A.transpose = -A) (hne : A ≠ 0) :
     2 ≤ Module.finrank ℂ (LinearMap.range (Matrix.toLin' A)) := by
   have hev := even_rank_skewSymmetric A hA
   have hpos : 0 < Module.finrank ℂ (LinearMap.range (Matrix.toLin' A)) := by
@@ -936,7 +994,7 @@ private lemma exists_adapted_basis (W K : Submodule ℂ V7)
 private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ) (hAne : A ≠ 0) :
     7 ≤ Module.finrank ℂ (LinearMap.range (LieAlgebra.ad ℂ (LieAlgebra.Orthogonal.so (Fin 7) ℂ) A)) := by
   let Am : M7 := A.1
-  have hA : Amᵀ = -Am := (LieAlgebra.Orthogonal.mem_so (Fin 7) ℂ Am).mp A.2
+  have hA : Am.transpose = -Am := (LieAlgebra.Orthogonal.mem_so (Fin 7) ℂ Am).mp A.2
   have hAm_ne : Am ≠ 0 := fun h => hAne (Subtype.ext h)
   let T : V7 →ₗ[ℂ] V7 := Matrix.toLin' Am
   let W : Submodule ℂ V7 := LinearMap.range T
@@ -947,7 +1005,10 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
   have hr_even := even_rank_skewSymmetric Am hA
   have hr_ge2 := rank_ge_two_of_ne_zero Am hA hAm_ne
   have hr_le6 : Module.finrank ℂ W ≤ 6 := by
+    have hle7 : Module.finrank ℂ W ≤ 7 := by
+      simpa [V7, Module.finrank_pi, Fintype.card_fin] using Submodule.finrank_le W
     rcases hr_even with ⟨k, hk⟩
+    change Module.finrank ℂ W = k + k at hk
     omega
   set r := Module.finrank ℂ W
   set d := Module.finrank ℂ (W ⊓ K : Submodule ℂ V7)
@@ -956,6 +1017,8 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
     have := Submodule.finrank_mono (inf_le_right : (W ⊓ K : Submodule ℂ V7) ≤ K)
     omega
   obtain ⟨b, hbI, hbW, hbK⟩ := exists_adapted_basis W K hWK
+  letI : LieRing M7 := LieRing.ofAssociativeRing
+  letI : LieAlgebra ℂ M7 := LieAlgebra.ofAssociativeAlgebra
   let inc : LieAlgebra.Orthogonal.so (Fin 7) ℂ →ₗ[ℂ] M7 :=
     (LieAlgebra.Orthogonal.so (Fin 7) ℂ).toSubmodule.subtype
   let R : Submodule ℂ M7 :=
@@ -964,7 +1027,7 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
       Module.finrank ℂ (LinearMap.range (LieAlgebra.ad ℂ (LieAlgebra.Orthogonal.so (Fin 7) ℂ) A)) :=
     finrank_map_inj inc Subtype.val_injective _
   rw [← hR_dim]
-  have hmem_R : ∀ u v : V7, wedge (Am *ᵥ u) v + wedge u (Am *ᵥ v) ∈ R := by
+  have hmem_R : ∀ u v : V7, wedge (Matrix.mulVec Am u) v + wedge u (Matrix.mulVec Am v) ∈ R := by
     intro u v
     rw [← lie_wedge Am hA u v]
     refine ⟨LieAlgebra.ad ℂ _ A ⟨wedge u v, wedge_mem_so7 u v⟩, LinearMap.mem_range_self _ _, ?_⟩
@@ -972,8 +1035,8 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
   have hWK_mem_R : ∀ w k : V7, w ∈ W → k ∈ K → wedge w k ∈ R := by
     intro w k ⟨u, hu⟩ hk
     have h1 := hmem_R u k
-    have hk0 : Am *ᵥ k = 0 := hk
-    have hu' : Am *ᵥ u = w := hu
+    have hk0 : Matrix.mulVec Am k = 0 := hk
+    have hu' : Matrix.mulVec Am u = w := hu
     rw [hu', hk0] at h1
     have hw0 : wedge u 0 = 0 := by ext i j; simp [wedge]
     rw [hw0, add_zero] at h1
@@ -1019,8 +1082,8 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
       have hli_s : LinearIndependent ℂ (fun p : s => wfam p.1) :=
         hli21.comp Subtype.val Subtype.val_injective
       have hrange : Set.range (fun p : s => wfam p.1) = wfam '' (s : Set P21) := by ext x; simp
-      dsimp only [S]
-      rw [← hrange, finrank_span_eq_card hli_s, Fintype.card_coe]
+      have hS_eq : S = Submodule.span ℂ (Set.range (fun p : s => wfam p.1)) := by dsimp only [S]; rw [hrange]
+      rw [hS_eq, finrank_span_eq_card hli_s, Fintype.card_coe]
     have hlt : S < R := lt_of_le_of_ne hS_le (fun h => by rw [← h] at hz; exact hz_not hz)
     have hdim_lt : Module.finrank ℂ S < Module.finrank ℂ R := Submodule.finrank_lt_finrank_of_lt hlt
     omega
@@ -1124,9 +1187,9 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
           rintro _ ⟨i, rfl⟩
           have hi : i.val < 3 ∨ i.val = 3 := by omega
           rcases hi with h | h
-          · exact hbI ⟨i.val, by omega⟩ (by omega)
+          · exact hbI ⟨i.val, by omega⟩ (by dsimp; omega)
           · have heq : (⟨i.val, by omega⟩ : Fin 7) = 3 := by ext; exact h
-            rw [heq]; exact ⟨hbW 3 (by omega), h3K⟩
+            dsimp only; rw [heq]; exact ⟨hbW 3 (show (3 : Fin 7).val < r by rw [hr4]; decide), h3K⟩
         have hli4 : LinearIndependent ℂ (fun i : Fin 4 => b ⟨i.val, by omega⟩) :=
           b.linearIndependent.comp (fun i : Fin 4 => ⟨i.val, by omega⟩) (fun _ _ h => Fin.ext (Fin.mk.inj h))
         have hdim4 : 4 ≤ d := by
@@ -1135,14 +1198,14 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
                 (finrank_span_eq_card hli4).symm
             _ ≤ d := Submodule.finrank_mono hsub
         omega
-      have hAb3_ne : Am *ᵥ (b 3) ≠ 0 := hb3_notK
-      have hAb3_W : Am *ᵥ (b 3) ∈ W := LinearMap.mem_range_self T (b 3)
-      have hAb6_W : Am *ᵥ (b 6) ∈ W := LinearMap.mem_range_self T (b 6)
+      have hAb3_ne : Matrix.mulVec Am (b 3) ≠ 0 := hb3_notK
+      have hAb3_W : Matrix.mulVec Am (b 3) ∈ W := LinearMap.mem_range_self T (b 3)
+      have hAb6_W : Matrix.mulVec Am (b 6) ∈ W := LinearMap.mem_range_self T (b 6)
       have hW_repr : ∀ w ∈ W, ∀ k : Fin 7, 4 ≤ k.val → b.repr w k = 0 := by
         intro w hw k hk
         have hWspan : Submodule.span ℂ (Set.range (fun i : Fin 4 => b ⟨i.val, by omega⟩)) = W := by
           apply Submodule.eq_of_le_of_finrank_eq
-          · rw [Submodule.span_le]; rintro _ ⟨i, rfl⟩; exact hbW _ (by omega)
+          · rw [Submodule.span_le]; rintro _ ⟨i, rfl⟩; exact hbW _ (by have := i.isLt; dsimp; omega)
           · have hli4 : LinearIndependent ℂ (fun i : Fin 4 => b ⟨i.val, by omega⟩) :=
               b.linearIndependent.comp (fun i : Fin 4 => ⟨i.val, by omega⟩) (fun _ _ h => Fin.ext (Fin.mk.inj h))
             rw [finrank_span_eq_card hli4, Fintype.card_fin]; exact hr4.symm
@@ -1154,33 +1217,33 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
         simp only [map_smul, Module.Basis.repr_self, Finsupp.coe_finset_sum, Finsupp.coe_smul,
           Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Finsupp.single_apply]
         apply Finset.sum_eq_zero; intro i _
-        have hne : (⟨i.val, by omega⟩ : Fin 7) ≠ k := by intro h; have := congr_arg Fin.val h; omega
+        have hne : (⟨i.val, by omega⟩ : Fin 7) ≠ k := by intro h; have := congr_arg Fin.val h; dsimp at this; omega
         simp [hne]
-      have hexm : ∃ m : Fin 7, m.val < 4 ∧ b.repr (Am *ᵥ (b 3)) m ≠ 0 := by
+      have hexm : ∃ m : Fin 7, m.val < 4 ∧ b.repr (Matrix.mulVec Am (b 3)) m ≠ 0 := by
         by_contra h
         push_neg at h
         apply hAb3_ne
-        rw [← b.sum_repr (Am *ᵥ (b 3))]
+        rw [← b.sum_repr (Matrix.mulVec Am (b 3))]
         apply Finset.sum_eq_zero; intro m _
         by_cases hm : m.val < 4
         · rw [h m hm, zero_smul]
         · rw [hW_repr _ hAb3_W m (by omega), zero_smul]
       obtain ⟨m, hm4, hcm⟩ := hexm
-      let z : M7 := wedge (Am *ᵥ (b 6)) (b 3) + wedge (b 6) (Am *ᵥ (b 3))
+      let z : M7 := wedge (Matrix.mulVec Am (b 6)) (b 3) + wedge (b 6) (Matrix.mulVec Am (b 3))
       have hzR : z ∈ R := hmem_R (b 6) (b 3)
       have hz_exp : z = ∑ p : P21,
-          ((b.repr (Am *ᵥ (b 6)) p.1.1 * b.repr (b 3) p.1.2 - b.repr (b 3) p.1.1 * b.repr (Am *ᵥ (b 6)) p.1.2) +
-           (b.repr (b 6) p.1.1 * b.repr (Am *ᵥ (b 3)) p.1.2 - b.repr (Am *ᵥ (b 3)) p.1.1 * b.repr (b 6) p.1.2)) • wfam p := by
+          ((b.repr (Matrix.mulVec Am (b 6)) p.1.1 * b.repr (b 3) p.1.2 - b.repr (b 3) p.1.1 * b.repr (Matrix.mulVec Am (b 6)) p.1.2) +
+           (b.repr (b 6) p.1.1 * b.repr (Matrix.mulVec Am (b 3)) p.1.2 - b.repr (Matrix.mulVec Am (b 3)) p.1.1 * b.repr (b 6) p.1.2)) • wfam p := by
         simp only [z, hwedge_expand, ← Finset.sum_add_distrib, ← add_smul]
       let q : P21 := ⟨(m, 6), by change m.val < 6; omega⟩
       have hq_not : q ∉ sWK := by
         simp only [sWK, Finset.mem_filter, Finset.mem_univ, true_and, inSWK, hr4, hd3, q]
         omega
       have hcq_ne :
-          ((b.repr (Am *ᵥ (b 6)) m * b.repr (b 3) 6 - b.repr (b 3) m * b.repr (Am *ᵥ (b 6)) 6) +
-           (b.repr (b 6) m * b.repr (Am *ᵥ (b 3)) 6 - b.repr (Am *ᵥ (b 3)) m * b.repr (b 6) 6)) ≠ 0 := by
+          ((b.repr (Matrix.mulVec Am (b 6)) m * b.repr (b 3) 6 - b.repr (b 3) m * b.repr (Matrix.mulVec Am (b 6)) 6) +
+           (b.repr (b 6) m * b.repr (Matrix.mulVec Am (b 3)) 6 - b.repr (Matrix.mulVec Am (b 3)) m * b.repr (b 6) 6)) ≠ 0 := by
         have h1 : b.repr (b 3) 6 = 0 := by simp [Module.Basis.repr_self]
-        have h2 : b.repr (Am *ᵥ (b 6)) 6 = 0 := hW_repr _ hAb6_W 6 (by decide)
+        have h2 : b.repr (Matrix.mulVec Am (b 6)) 6 = 0 := hW_repr _ hAb6_W 6 (by decide)
         have h3 : b.repr (b 6) m = 0 := by
           have hne : (6 : Fin 7) ≠ m := by intro h; have := congr_arg Fin.val h; omega
           simp [Module.Basis.repr_self, hne]
@@ -1204,7 +1267,7 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
         intro w hw
         have hWspan : Submodule.span ℂ (Set.range (fun i : Fin 6 => b ⟨i.val, by omega⟩)) = W := by
           apply Submodule.eq_of_le_of_finrank_eq
-          · rw [Submodule.span_le]; rintro _ ⟨i, rfl⟩; exact hbW _ (by omega)
+          · rw [Submodule.span_le]; rintro _ ⟨i, rfl⟩; exact hbW _ (show i.val < r by rw [hr6]; exact i.isLt)
           · have hli6 : LinearIndependent ℂ (fun i : Fin 6 => b ⟨i.val, by omega⟩) :=
               b.linearIndependent.comp (fun i : Fin 6 => ⟨i.val, by omega⟩) (fun _ _ h => Fin.ext (Fin.mk.inj h))
             rw [finrank_span_eq_card hli6, Fintype.card_fin]; exact hr6.symm
@@ -1216,13 +1279,13 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
         simp only [map_smul, Module.Basis.repr_self, Finsupp.coe_finset_sum, Finsupp.coe_smul,
           Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Finsupp.single_apply]
         apply Finset.sum_eq_zero; intro i _
-        have hne : (⟨i.val, by omega⟩ : Fin 7) ≠ 6 := by intro h; have := congr_arg Fin.val h; omega
+        have hne : (⟨i.val, by omega⟩ : Fin 7) ≠ 6 := by intro h; have h' := congr_arg Fin.val h; dsimp at h'; have := i.isLt; omega
         simp [hne]
       have hex_nz : ∃ i j : Fin 7, i.val < 6 ∧ j.val < 6 ∧
-          wedge (Am *ᵥ (b i)) (b j) + wedge (b i) (Am *ᵥ (b j)) ≠ 0 := by
+          wedge (Matrix.mulVec Am (b i)) (b j) + wedge (b i) (Matrix.mulVec Am (b j)) ≠ 0 := by
         by_contra hall
         push_neg at hall
-        have hoff : ∀ i k : Fin 7, i.val < 6 → k.val < 6 → k ≠ i → b.repr (Am *ᵥ (b i)) k = 0 := by
+        have hoff : ∀ i k : Fin 7, i.val < 6 → k.val < 6 → k ≠ i → b.repr (Matrix.mulVec Am (b i)) k = 0 := by
           intro i k hi hk hki
           have hexj : ∃ j : Fin 7, j.val < 6 ∧ j ≠ i ∧ j ≠ k := by
             by_cases h0 : (0 : Fin 7) ≠ i ∧ (0 : Fin 7) ≠ k
@@ -1251,7 +1314,7 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
               zero_sub, add_zero, neg_eq_zero] at hq
             simpa using hq
         have hdiag_sum : ∀ i j : Fin 7, i < j → j.val < 6 →
-            b.repr (Am *ᵥ (b i)) i + b.repr (Am *ᵥ (b j)) j = 0 := by
+            b.repr (Matrix.mulVec Am (b i)) i + b.repr (Matrix.mulVec Am (b j)) j = 0 := by
           intro i j hij hj
           have hz := hall i j (by omega) hj
           rw [hwedge_expand, hwedge_expand, ← Finset.sum_add_distrib] at hz
@@ -1264,35 +1327,35 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
         have h01 := hdiag_sum 0 1 (by decide) (by decide)
         have h02 := hdiag_sum 0 2 (by decide) (by decide)
         have h12 := hdiag_sum 1 2 (by decide) (by decide)
-        have h00 : b.repr (Am *ᵥ (b 0)) 0 = 0 := by
-          have h2 : (2 : ℂ) * b.repr (Am *ᵥ (b 0)) 0 = 0 := by
+        have h00 : b.repr (Matrix.mulVec Am (b 0)) 0 = 0 := by
+          have h2 : (2 : ℂ) * b.repr (Matrix.mulVec Am (b 0)) 0 = 0 := by
             have := congr_arg₂ (· - ·) (congr_arg₂ (· + ·) h01 h02) h12
             simp only [add_zero, sub_zero] at this
             rw [← this]; ring
           exact (mul_eq_zero.mp h2).resolve_left (by norm_num)
-        have hAb0 : Am *ᵥ (b 0) = 0 := by
-          rw [← b.sum_repr (Am *ᵥ (b 0))]
+        have hAb0 : Matrix.mulVec Am (b 0) = 0 := by
+          rw [← b.sum_repr (Matrix.mulVec Am (b 0))]
           apply Finset.sum_eq_zero; intro k _
           by_cases hk0 : k = 0
           · rw [hk0, h00, zero_smul]
           · by_cases hk6 : k.val < 6
             · rw [hoff 0 k (by decide) hk6 hk0, zero_smul]
             · have hk_eq : k = 6 := by ext; omega
-              rw [hk_eq, hW_repr _ (LinearMap.mem_range_self T (b 0)), zero_smul]
-        have hmem_I : b 0 ∈ (W ⊓ K : Submodule ℂ V7) := ⟨hbW 0 (by decide), hAb0⟩
+              rw [hk_eq, hW_repr (Matrix.mulVec Am (b 0)) (LinearMap.mem_range_self T (b 0)), zero_smul]
+        have hmem_I : b 0 ∈ (W ⊓ K : Submodule ℂ V7) := ⟨hbW 0 (show (0 : Fin 7).val < r by rw [hr6]; decide), hAb0⟩
         have hbot : (W ⊓ K : Submodule ℂ V7) = ⊥ := Submodule.finrank_eq_zero.mp hd0
         rw [hbot, Submodule.mem_bot] at hmem_I
         exact b.ne_zero 0 hmem_I
       obtain ⟨i, j, hi, hj, hz_ne⟩ := hex_nz
-      let z : M7 := wedge (Am *ᵥ (b i)) (b j) + wedge (b i) (Am *ᵥ (b j))
+      let z : M7 := wedge (Matrix.mulVec Am (b i)) (b j) + wedge (b i) (Matrix.mulVec Am (b j))
       have hzR : z ∈ R := hmem_R (b i) (b j)
       have hz_exp : z = ∑ p : P21,
-          ((b.repr (Am *ᵥ (b i)) p.1.1 * b.repr (b j) p.1.2 - b.repr (b j) p.1.1 * b.repr (Am *ᵥ (b i)) p.1.2) +
-           (b.repr (b i) p.1.1 * b.repr (Am *ᵥ (b j)) p.1.2 - b.repr (Am *ᵥ (b j)) p.1.1 * b.repr (b i) p.1.2)) • wfam p := by
+          ((b.repr (Matrix.mulVec Am (b i)) p.1.1 * b.repr (b j) p.1.2 - b.repr (b j) p.1.1 * b.repr (Matrix.mulVec Am (b i)) p.1.2) +
+           (b.repr (b i) p.1.1 * b.repr (Matrix.mulVec Am (b j)) p.1.2 - b.repr (Matrix.mulVec Am (b j)) p.1.1 * b.repr (b i) p.1.2)) • wfam p := by
         simp only [z, hwedge_expand, ← Finset.sum_add_distrib, ← add_smul]
       have hexq : ∃ q : P21, q ∉ sWK ∧
-          ((b.repr (Am *ᵥ (b i)) q.1.1 * b.repr (b j) q.1.2 - b.repr (b j) q.1.1 * b.repr (Am *ᵥ (b i)) q.1.2) +
-           (b.repr (b i) q.1.1 * b.repr (Am *ᵥ (b j)) q.1.2 - b.repr (Am *ᵥ (b j)) q.1.1 * b.repr (b i) q.1.2)) ≠ 0 := by
+          ((b.repr (Matrix.mulVec Am (b i)) q.1.1 * b.repr (b j) q.1.2 - b.repr (b j) q.1.1 * b.repr (Matrix.mulVec Am (b i)) q.1.2) +
+           (b.repr (b i) q.1.1 * b.repr (Matrix.mulVec Am (b j)) q.1.2 - b.repr (Matrix.mulVec Am (b j)) q.1.1 * b.repr (b i) q.1.2)) ≠ 0 := by
         by_contra h
         push_neg at h
         apply hz_ne
@@ -1304,9 +1367,9 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
             have := (Finset.mem_filter.mp hq).2
             simp only [inSWK, hr6, hd0] at this
             ext; omega
-          rw [hq6, hW_repr _ (LinearMap.mem_range_self T (b i)),
-            hW_repr _ (LinearMap.mem_range_self T (b j)),
-            hW_repr _ (hbW i hi), hW_repr _ (hbW j hj)]
+          rw [hq6, hW_repr (Matrix.mulVec Am (b i)) (LinearMap.mem_range_self T (b i)),
+            hW_repr (Matrix.mulVec Am (b j)) (LinearMap.mem_range_self T (b j)),
+            hW_repr _ (hbW i (show i.val < r by rw [hr6]; exact hi)), hW_repr _ (hbW j (show j.val < r by rw [hr6]; exact hj))]
           simp
         · rw [h q hq, zero_smul]
       obtain ⟨q, hq_not, hcq_ne⟩ := hexq
@@ -1321,7 +1384,7 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
         intro w hw
         have hWspan : Submodule.span ℂ (Set.range (fun i : Fin 6 => b ⟨i.val, by omega⟩)) = W := by
           apply Submodule.eq_of_le_of_finrank_eq
-          · rw [Submodule.span_le]; rintro _ ⟨i, rfl⟩; exact hbW _ (by omega)
+          · rw [Submodule.span_le]; rintro _ ⟨i, rfl⟩; exact hbW _ (show i.val < r by rw [hr6]; exact i.isLt)
           · have hli6 : LinearIndependent ℂ (fun i : Fin 6 => b ⟨i.val, by omega⟩) :=
               b.linearIndependent.comp (fun i : Fin 6 => ⟨i.val, by omega⟩) (fun _ _ h => Fin.ext (Fin.mk.inj h))
             rw [finrank_span_eq_card hli6, Fintype.card_fin]; exact hr6.symm
@@ -1333,13 +1396,13 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
         simp only [map_smul, Module.Basis.repr_self, Finsupp.coe_finset_sum, Finsupp.coe_smul,
           Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Finsupp.single_apply]
         apply Finset.sum_eq_zero; intro i _
-        have hne : (⟨i.val, by omega⟩ : Fin 7) ≠ 6 := by intro h; have := congr_arg Fin.val h; omega
+        have hne : (⟨i.val, by omega⟩ : Fin 7) ≠ 6 := by intro h; have h' := congr_arg Fin.val h; dsimp at h'; have := i.isLt; omega
         simp [hne]
-      have hli12 : LinearIndependent ℂ ![Am *ᵥ (b 1), Am *ᵥ (b 2)] := by
+      have hli12 : LinearIndependent ℂ ![Matrix.mulVec Am (b 1), Matrix.mulVec Am (b 2)] := by
         rw [Fintype.linearIndependent_iff]
         intro c hc
         have hker : c 0 • b 1 + c 1 • b 2 ∈ K := by
-          change Am *ᵥ (c 0 • b 1 + c 1 • b 2) = 0
+          change Matrix.mulVec Am (c 0 • b 1 + c 1 • b 2) = 0
           rw [Matrix.mulVec_add, Matrix.mulVec_smul, Matrix.mulVec_smul]
           simpa [Fin.sum_univ_two] using hc
         have hKspan : Submodule.span ℂ ({b 0} : Set V7) = K := by
@@ -1359,8 +1422,8 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
         have hc0 : c 0 = 0 := by simpa using h1
         have hc1 : c 1 = 0 := by simpa using h2
         intro k; fin_cases k <;> assumption
-      let z₁ : M7 := wedge (Am *ᵥ (b 6)) (b 1) + wedge (b 6) (Am *ᵥ (b 1))
-      let z₂ : M7 := wedge (Am *ᵥ (b 6)) (b 2) + wedge (b 6) (Am *ᵥ (b 2))
+      let z₁ : M7 := wedge (Matrix.mulVec Am (b 6)) (b 1) + wedge (b 6) (Matrix.mulVec Am (b 1))
+      let z₂ : M7 := wedge (Matrix.mulVec Am (b 6)) (b 2) + wedge (b 6) (Matrix.mulVec Am (b 2))
       have hz₁R : z₁ ∈ R := hmem_R (b 6) (b 1)
       have hz₂R : z₂ ∈ R := hmem_R (b 6) (b 2)
       let fam7 : (sWK ⊕ Fin 2) → M7 := Sum.elim (fun p => wfam p.1) ![z₁, z₂]
@@ -1372,14 +1435,14 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
         rw [Fintype.linearIndependent_iff]
         intro c hc
         have hcoeff_m6 : ∀ m : Fin 7, m.val < 6 →
-            c (Sum.inr 0) * (-(b.repr (Am *ᵥ (b 1)) m)) +
-            c (Sum.inr 1) * (-(b.repr (Am *ᵥ (b 2)) m)) = 0 := by
+            c (Sum.inr 0) * (-(b.repr (Matrix.mulVec Am (b 1)) m)) +
+            c (Sum.inr 1) * (-(b.repr (Matrix.mulVec Am (b 2)) m)) = 0 := by
           intro m hm
           let cSWK : P21 → ℂ := fun p => if hp : p ∈ sWK then c (Sum.inl ⟨p, hp⟩) else 0
           let cz : Fin 2 → P21 → ℂ := fun k p =>
             let j : Fin 7 := if k = 0 then 1 else 2
-            (b.repr (Am *ᵥ (b 6)) p.1.1 * b.repr (b j) p.1.2 - b.repr (b j) p.1.1 * b.repr (Am *ᵥ (b 6)) p.1.2) +
-            (b.repr (b 6) p.1.1 * b.repr (Am *ᵥ (b j)) p.1.2 - b.repr (Am *ᵥ (b j)) p.1.1 * b.repr (b 6) p.1.2)
+            (b.repr (Matrix.mulVec Am (b 6)) p.1.1 * b.repr (b j) p.1.2 - b.repr (b j) p.1.1 * b.repr (Matrix.mulVec Am (b 6)) p.1.2) +
+            (b.repr (b 6) p.1.1 * b.repr (Matrix.mulVec Am (b j)) p.1.2 - b.repr (Matrix.mulVec Am (b j)) p.1.1 * b.repr (b 6) p.1.2)
           have htot : ∑ p : P21, (cSWK p + c (Sum.inr 0) * cz 0 p + c (Sum.inr 1) * cz 1 p) • wfam p = 0 := by
             have h1 : ∑ x : sWK ⊕ Fin 2, c x • fam7 x =
                 (∑ p : sWK, c (Sum.inl p) • wfam p.1) + (c (Sum.inr 0) • z₁ + c (Sum.inr 1) • z₂) := by
@@ -1394,7 +1457,7 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
             have hz1_eq : z₁ = ∑ p : P21, cz 0 p • wfam p := by
               simp only [z₁, cz, ↓reduceIte, hwedge_expand, ← Finset.sum_add_distrib, ← add_smul]
             have hz2_eq : z₂ = ∑ p : P21, cz 1 p • wfam p := by
-              simp only [z₂, cz, Fin.one_eq_zero_iff, OfNat.one_ne_ofNat, ↓reduceIte, hwedge_expand,
+              simp only [z₂, cz, show ((1 : Fin 2) = 0) ↔ False by decide, ↓reduceIte, hwedge_expand,
                 ← Finset.sum_add_distrib, ← add_smul]
             simp_rw [add_smul, Finset.sum_add_distrib, mul_smul, ← Finset.smul_sum, ← hz1_eq, ← hz2_eq]
             rw [← hSWK_eq, add_assoc]; exact hc
@@ -1402,12 +1465,12 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
           have hq_not : (⟨(m, 6), by change m.val < 6; omega⟩ : P21) ∉ sWK := by
             simp only [sWK, Finset.mem_filter, Finset.mem_univ, true_and, inSWK, hr6, hd1]; omega
           have hcz : ∀ k : Fin 2, cz k ⟨(m, 6), by change m.val < 6; omega⟩ =
-              -(b.repr (Am *ᵥ (b (if k = 0 then 1 else 2))) m) := by
+              -(b.repr (Matrix.mulVec Am (b (if k = 0 then 1 else 2))) m) := by
             intro k
             simp only [cz]
             have h1 : b.repr (b (if k = 0 then 1 else 2)) 6 = 0 := by
               fin_cases k <;> simp [Module.Basis.repr_self]
-            have h2 : b.repr (Am *ᵥ (b 6)) 6 = 0 := hW_repr _ (LinearMap.mem_range_self T (b 6))
+            have h2 : b.repr (Matrix.mulVec Am (b 6)) 6 = 0 := hW_repr (Matrix.mulVec Am (b 6)) (LinearMap.mem_range_self T (b 6))
             have h3 : b.repr (b 6) m = 0 := by
               have hne : (6 : Fin 7) ≠ m := by intro h; have := congr_arg Fin.val h; omega
               simp [Module.Basis.repr_self, hne]
@@ -1416,19 +1479,19 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
           simp only [cSWK, hq_not, ↓reduceDIte, zero_add, hcz 0, hcz 1, ↓reduceIte,
             Fin.one_eq_zero_iff, OfNat.one_ne_ofNat] at hq
           exact hq
-        have hlin : c (Sum.inr 0) • (Am *ᵥ (b 1)) + c (Sum.inr 1) • (Am *ᵥ (b 2)) = 0 := by
+        have hlin : c (Sum.inr 0) • (Matrix.mulVec Am (b 1)) + c (Sum.inr 1) • (Matrix.mulVec Am (b 2)) = 0 := by
           apply b.repr.injective
           ext m
           simp only [map_add, map_smul, map_zero, Finsupp.coe_add, Finsupp.coe_smul,
             Finsupp.coe_zero, Pi.add_apply, Pi.smul_apply, Pi.zero_apply, smul_eq_mul]
           by_cases hm : m.val < 6
           · have h := hcoeff_m6 m hm
-            have : -(c (Sum.inr 0) * b.repr (Am *ᵥ (b 1)) m + c (Sum.inr 1) * b.repr (Am *ᵥ (b 2)) m) = 0 := by
+            have : -(c (Sum.inr 0) * b.repr (Matrix.mulVec Am (b 1)) m + c (Sum.inr 1) * b.repr (Matrix.mulVec Am (b 2)) m) = 0 := by
               rw [← h]; ring
             exact neg_eq_zero.mp this
           · have hm6 : m = 6 := by ext; omega
-            rw [hm6, hW_repr _ (LinearMap.mem_range_self T (b 1)),
-              hW_repr _ (LinearMap.mem_range_self T (b 2))]; ring
+            rw [hm6, hW_repr (Matrix.mulVec Am (b 1)) (LinearMap.mem_range_self T (b 1)),
+              hW_repr (Matrix.mulVec Am (b 2)) (LinearMap.mem_range_self T (b 2))]; ring
         have hc_inr : ∀ k : Fin 2, c (Sum.inr k) = 0 :=
           Fintype.linearIndependent_iff.mp hli12 (fun k => c (Sum.inr k))
             (by simpa [Fin.sum_univ_two] using hlin)
@@ -1464,6 +1527,8 @@ theorem wishpool_disproof : ¬ wishpool_target_prop := by
   have hge7 := so7_ad_finrank_ge_seven (e x) hex0
   letI : LieRing (Matrix (PronkoFredkin.SpinWord 5) (PronkoFredkin.SpinWord 5) ℂ) :=
     LieRing.ofAssociativeRing
+  letI : LieAlgebra ℂ (Matrix (PronkoFredkin.SpinWord 5) (PronkoFredkin.SpinWord 5) ℂ) :=
+    LieAlgebra.ofAssociativeAlgebra
   have hmap : Submodule.map (e : PronkoFredkin.generated 5 →ₗ[ℂ] LieAlgebra.Orthogonal.so (Fin 7) ℂ)
       (LinearMap.range (LieAlgebra.ad ℂ (PronkoFredkin.generated 5) x)) =
       LinearMap.range (LieAlgebra.ad ℂ (LieAlgebra.Orthogonal.so (Fin 7) ℂ) (e x)) := by
