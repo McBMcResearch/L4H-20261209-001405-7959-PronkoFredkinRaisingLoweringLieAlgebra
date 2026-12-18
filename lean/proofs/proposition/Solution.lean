@@ -5,7 +5,6 @@ import Mathlib.LinearAlgebra.Basis.VectorSpace
 
 open scoped BigOperators Matrix
 
-namespace PronkoFredkinDisproof
 
 /-! ## Part 1: Upper bound on `finrank (range (ad X))` in `PronkoFredkin.generated 5` -/
 
@@ -1449,21 +1448,20 @@ private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ)
         _ = Module.finrank ℂ (Submodule.span ℂ (Set.range fam7)) := (finrank_span_eq_card hli7).symm
         _ ≤ Module.finrank ℂ R := Submodule.finrank_mono hsub
 
-end PronkoFredkinDisproof
 
 /-- Disproof of `wishpool_target_prop` at `N = 5`: `PronkoFredkin.generated 5` contains a nonzero
 element `x` with `finrank (range (ad x)) ≤ 6`, whereas every nonzero element `A ∈ so (Fin 7) ℂ`
 satisfies `7 ≤ finrank (range (ad A))`. -/
-theorem wishpool_solution : ¬ wishpool_target_prop := by
+theorem wishpool_disproof : ¬ wishpool_target_prop := by
   intro htarget
   have h5 := htarget 5 (by decide)
   simp only [show (5 + 1) / 2 = 3 by decide, show 5 % 2 = 1 by decide, ↓reduceIte,
     show 2 * 3 + 1 = 7 by decide] at h5
   rcases h5 with ⟨e⟩
-  obtain ⟨x, hx0, hle6⟩ := PronkoFredkinDisproof.generated5_exists_ad_finrank_le_six
+  obtain ⟨x, hx0, hle6⟩ := generated5_exists_ad_finrank_le_six
   have hex0 : e x ≠ 0 := by
     intro h; exact hx0 (e.injective (by rw [map_zero]; exact h))
-  have hge7 := PronkoFredkinDisproof.so7_ad_finrank_ge_seven (e x) hex0
+  have hge7 := so7_ad_finrank_ge_seven (e x) hex0
   letI : LieRing (Matrix (PronkoFredkin.SpinWord 5) (PronkoFredkin.SpinWord 5) ℂ) :=
     LieRing.ofAssociativeRing
   have hmap : Submodule.map (e : PronkoFredkin.generated 5 →ₗ[ℂ] LieAlgebra.Orthogonal.so (Fin 7) ℂ)
@@ -1480,6 +1478,6 @@ theorem wishpool_solution : ¬ wishpool_target_prop := by
   have heq : Module.finrank ℂ (LinearMap.range (LieAlgebra.ad ℂ (PronkoFredkin.generated 5) x)) =
       Module.finrank ℂ (LinearMap.range (LieAlgebra.ad ℂ (LieAlgebra.Orthogonal.so (Fin 7) ℂ) (e x))) := by
     rw [← hmap]
-    exact (PronkoFredkinDisproof.finrank_map_inj
+    exact (finrank_map_inj
       (e : PronkoFredkin.generated 5 →ₗ[ℂ] LieAlgebra.Orthogonal.so (Fin 7) ℂ) e.injective _).symm
   omega
