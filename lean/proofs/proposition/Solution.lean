@@ -5,7 +5,7 @@ import Mathlib.LinearAlgebra.Basis.VectorSpace
 
 
 
-/-! ## Part 1: Upper bound on `finrank (range (ad X))` in `PronkoFredkin.generated 5` -/
+/-! Part 1: Upper bound on `finrank (range (ad X))` in `PronkoFredkin.generated 5` -/
 
 private abbrev W5 := PronkoFredkin.SpinWord 5
 private abbrev M5 := Matrix W5 W5 ℂ
@@ -263,7 +263,7 @@ private lemma generated5_le_sympBlock :
   · exact raising_mem_sympBlock
   · exact lowering_mem_sympBlock
 
-/-! ### Block-matrix multiplication to identify `X = [R, [R, [R, [R, [[R, L], R]]]]]` -/
+/-! Block-matrix multiplication to identify `X = [R, [R, [R, [R, [[R, L], R]]]]]` -/
 
 private def blockMat (A : Matrix (Fin 6) (Fin 6) ℤ) : M5 :=
   fun u v => (A (upFin u) (upFin v) : ℂ)
@@ -514,7 +514,7 @@ private lemma generated5_exists_ad_finrank_le_six :
       _ ≤ Module.finrank ℂ (Fin 6 → ℂ) := LinearMap.finrank_range_le adImageMap
       _ = 6 := by simp
 
-/-! ## Part 2: Lower bound `7 ≤ finrank (range (ad A))` for every nonzero `A ∈ so (Fin 7) ℂ` -/
+/-! Part 2: Lower bound `7 ≤ finrank (range (ad A))` for every nonzero `A ∈ so (Fin 7) ℂ` -/
 
 private abbrev V7 := Fin 7 → ℂ
 private abbrev M7 := Matrix (Fin 7) (Fin 7) ℂ
@@ -658,7 +658,7 @@ private lemma wedge_basis_linearIndependent (b : Module.Basis (Fin 7) ℂ V7) :
   simp_rw [hterm] at hzero
   simpa using hzero
 
-/-! ### Evenness of the rank of a skew-symmetric matrix over `ℂ` -/
+/-! Evenness of the rank of a skew-symmetric matrix over `ℂ` -/
 
 private lemma even_finrank_of_nondeg_alt (A : M7) (hA : A.transpose = -A)
     (U : Submodule ℂ V7)
@@ -841,7 +841,7 @@ private lemma rank_ge_two_of_ne_zero (A : M7) (hA : A.transpose = -A) (hne : A �
   rcases hev with ⟨k, hk⟩
   omega
 
-/-! ### Helper: adapted basis of `V7` for `W = range T` and `K = ker T` -/
+/-! Helper: adapted basis of `V7` for `W = range T` and `K = ker T` -/
 
 private lemma exists_adapted_basis (W K : Submodule ℂ V7)
     (hWK : Module.finrank ℂ W + Module.finrank ℂ K = 7) :
@@ -989,7 +989,7 @@ private lemma exists_adapted_basis (W K : Submodule ℂ V7)
       show ¬ i.val < r by omega, hi2]
     exact hK'_le (bK' ⟨i.val - r, by omega⟩).2
 
-/-! ### Main lower bound on `so (Fin 7) ℂ` -/
+/-! Main lower bound on `so (Fin 7) ℂ` -/
 
 private lemma so7_ad_finrank_ge_seven (A : LieAlgebra.Orthogonal.so (Fin 7) ℂ) (hAne : A ≠ 0) :
     7 ≤ Module.finrank ℂ (LinearMap.range (LieAlgebra.ad ℂ (LieAlgebra.Orthogonal.so (Fin 7) ℂ) A)) := by
